@@ -6,7 +6,10 @@ const taskSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
-    description: String,
+    description: {
+      type: String,
+      required: true,
+    },
 
     priority: {
       type: String,
@@ -20,13 +23,28 @@ const taskSchema = new mongoose.Schema(
       default: "Pending",
     },
 
-    dueDate: Date,
+    dueDate: {
+      type: Date,
+      required: true,
+    },
+
+    isArchived: {
+      type: Boolean,
+      default: false,
+    },
 
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
     },
+
+    invitedUsers: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
   },
   { timestamps: true }
 );

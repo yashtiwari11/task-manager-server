@@ -1,16 +1,16 @@
-const Task = require("../models/task.model");
+const taskService = require("../services/task.service");
 
 // CREATE TASK
 exports.createTask = async (req, res) => {
   try {
     const { title, description, priority, dueDate } = req.body;
 
-    const task = await Task.create({
+    const task = await taskService.createTask({
       title,
       description,
       priority,
       dueDate,
-      user: req.user.id, // from JWT middleware
+      userId: req.user.id,
     });
 
     res.status(201).json({
@@ -18,52 +18,50 @@ exports.createTask = async (req, res) => {
       task,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({ message: error.message });
   }
 };
 
-  // GET USER TASKS WITH PAGINATION + FILTER + SEARCH
+// GET USER TASKS WITH PAGINATION + FILTER + SEARCH
 exports.getTasks = async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 5;
+    const { status, priority, search } = req.query;
 
-    const status = req.query.status;
-    const priority = req.query.priority;
-    const search = req.query.search;
-
-    const skip = (page - 1) * limit;
-
-    // Build dynamic query
-    const query = { user: req.user.id };
-
-    if (status) {
-      query.status = status;
-    }
-
-    if (priority) {
-      query.priority = priority;
-    }
-
-    if (search) {
-      query.title = { $regex: search, $options: "i" };
-    }
-
-    const tasks = await Task.find(query)
-      .skip(skip)
-      .limit(limit)
-      .sort({ createdAt: -1 });
-
-    const total = await Task.countDocuments(query);
-
-    res.json({
-      currentPage: page,
-      totalPages: Math.ceil(total / limit),
-      totalTasks: total,
-      tasks,
+    const result = await taskService.getTasks({
+      userId: req.user.id,
+      page,
+      limit,
+      status,
+      priority,
+      search,
     });
+
+    res.json(result);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({ message: error.message });
+  }
+};
+
+// GET ARCHIVED TASKS
+exports.getArchivedTasks = async (req, res) => {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 5;
+
+    const result = await taskService.getArchivedTasks({
+      userId: req.user.id,
+      page,
+      limit,
+    });
+
+    res.json(result);
+  } catch (error) {
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({ message: error.message });
   }
 };
 
@@ -72,22 +70,19 @@ exports.updateTask = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const task = await Task.findOneAndUpdate(
-      { _id: id, user: req.user.id }, // ensures only owner's task
-      req.body,
-      { new: true }
-    );
-
-    if (!task) {
-      return res.status(404).json({ message: "Task not found or unauthorized" });
-    }
+    const task = await taskService.updateTask({
+      taskId: id,
+      userId: req.user.id,
+      updates: req.body,
+    });
 
     res.json({
       message: "Task updated successfully",
       task,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({ message: error.message });
   }
 };
 
@@ -96,19 +91,85 @@ exports.deleteTask = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const task = await Task.findOneAndDelete({
-      _id: id,
-      user: req.user.id, // ensures user can delete only own task
+    await taskService.deleteTask({
+      taskId: id,
+      userId: req.user.id,
     });
-
-    if (!task) {
-      return res.status(404).json({ message: "Task not found or unauthorized" });
-    }
 
     res.json({
       message: "Task deleted successfully",
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({ message: error.message });
+  }
+};
+
+// ARCHIVE / UNARCHIVE TASK
+exports.archiveTask = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { archive } = req.body;
+
+    const task = await taskService.archiveTask({
+      taskId: id,
+      userId: req.user.id,
+      archive: archive !== false, // default to true
+    });
+
+    res.json({
+      message: archive !== false ? "Task archived successfully" : "Task unarchived successfully",
+      task,
+    });
+  } catch (error) {
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({ message: error.message });
+  }
+};
+
+// INVITE USER TO TASK
+exports.inviteUser = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { email } = req.body;
+
+    if (!email) {
+      return res.status(400).json({ message: "Email is required" });
+    }
+
+    const task = await taskService.inviteUser({
+      taskId: id,
+      creatorId: req.user.id,
+      email,
+    });
+
+    res.json({
+      message: "User invited successfully",
+      task,
+    });
+  } catch (error) {
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({ message: error.message });
+  }
+};
+
+// REMOVE INVITED USER FROM TASK
+exports.removeInvitedUser = async (req, res) => {
+  try {
+    const { id, userId } = req.params;
+
+    const task = await taskService.removeInvitedUser({
+      taskId: id,
+      creatorId: req.user.id,
+      userId,
+    });
+
+    res.json({
+      message: "User removed from task successfully",
+      task,
+    });
+  } catch (error) {
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({ message: error.message });
   }
 };
